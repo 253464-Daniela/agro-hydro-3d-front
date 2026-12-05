@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  BookOpen,
   Droplets,
   KeyRound,
   Layers,
   LogIn,
   LogOut,
   MapPin,
+  Moon,
   Mountain,
   PlusCircle,
   Search,
   Shield,
+  Sun,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -20,6 +23,7 @@ import AgronomyAndPointsPanel from "@/components/AgronomyAndPointsPanel";
 import AuthModal from "@/components/AuthModal";
 import CompareAndReportsPanel from "@/components/CompareAndReportsPanel";
 import CreateParcelPanel from "@/components/CreateParcelPanel";
+import GlossaryModal from "@/components/GlossaryModal";
 import HydroChartsAndSplitView from "@/components/HydroChartsAndSplitView";
 import MapViewer2D, { ParcelFeature } from "@/components/MapViewer2D";
 import SimulationPanel from "@/components/SimulationPanel";
@@ -76,6 +80,24 @@ export default function HomePage() {
   const [authOpen, setAuthOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminTab, setAdminTab] = useState<"users" | "audit" | "backups" | "password">("users");
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [lightTheme, setLightTheme] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("agrohydro_theme");
+    const isLight = saved === "light";
+    setLightTheme(isLight);
+    document.documentElement.classList.toggle("theme-light", isLight);
+  }, []);
+
+  function toggleTheme() {
+    setLightTheme((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle("theme-light", next);
+      localStorage.setItem("agrohydro_theme", next ? "light" : "dark");
+      return next;
+    });
+  }
 
   const [parcels, setParcels] = useState<ParcelFeature[]>(DEMO_PARCELS);
   const [selectedId, setSelectedId] = useState<string>(DEMO_PARCELS[0].id);
@@ -260,6 +282,28 @@ export default function HomePage() {
               Gráficas & Split
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setGlossaryOpen(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 transition"
+            title="Consultar glosario de siglas y términos hidrológicos"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-sky-400" /> Glosario
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 transition"
+            title={lightTheme ? "Cambiar a tema oscuro" : "Cambiar a tema claro"}
+          >
+            {lightTheme ? (
+              <Moon className="w-3.5 h-3.5 text-sky-400" />
+            ) : (
+              <Sun className="w-3.5 h-3.5 text-amber-400" />
+            )}
+            {lightTheme ? "Oscuro" : "Claro"}
+          </button>
 
           {user ? (
             <div className="flex items-center gap-2">
@@ -566,6 +610,10 @@ export default function HomePage() {
         initialTab={adminTab}
         parcels={parcels}
         onClose={() => setAdminOpen(false)}
+      />
+      <GlossaryModal
+        isOpen={glossaryOpen}
+        onClose={() => setGlossaryOpen(false)}
       />
     </div>
   );

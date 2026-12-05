@@ -59,7 +59,7 @@ export default function CompareAndReportsPanel({
     <div className="pt-3 border-t border-slate-800 space-y-2.5 text-xs">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
         <GitCompare className="w-3.5 h-3.5 text-emerald-400" />
-        Reportes y Comparador (Fase 4)
+        Reportes y Comparador
       </h3>
 
       {activeSimulation && (

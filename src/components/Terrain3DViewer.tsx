@@ -76,6 +76,11 @@ export default function Terrain3DViewer({
   const [layerMode, setLayerMode] = useState<LayerMode>("elevation");
   const [showContours, setShowContours] = useState<boolean>(true);
   const [showFlow3D, setShowFlow3D] = useState<boolean>(true);
+  const [slopeUnit, setSlopeUnit] = useState<"pct" | "deg">("pct");
+
+  const toSlopeDisplay = (pct: number) =>
+    slopeUnit === "pct" ? pct : (Math.atan(pct / 100) * 180) / Math.PI;
+  const slopeSuffix = slopeUnit === "pct" ? "%" : "°";
 
   useEffect(() => {
     const container = mountRef.current;
@@ -183,16 +188,18 @@ export default function Terrain3DViewer({
     const extraGeometries: THREE.BufferGeometry[] = [];
     const extraMaterials: THREE.Material[] = [];
 
-    // Curvas de nivel proyectadas en el plano basal (RF-02.6)
+    // Curvas de nivel sobre el relieve 3D + proyección en el plano basal (RF-02.6)
     if (showContours && rows >= 2 && cols >= 2) {
       const contourPositions: number[] = [];
-      const levels = 6;
+      const reliefPositions: number[] = [];
+      const levels = 8;
       const basalY = -0.46;
       const toX = (cPos: number) => -planeW / 2 + (cPos / Math.max(1, cols - 1)) * planeW;
       const toZ = (rPos: number) => -planeH / 2 + (rPos / Math.max(1, rows - 1)) * planeH;
 
       for (let lvl = 1; lvl < levels; lvl++) {
         const iso = minZ + (lvl / levels) * (heightmap.max_elevation_msnm - minZ);
+        const reliefY = ((iso - minZ) / spanZ) * 6.0 * exaggeration + 0.05;
         for (let r = 0; r < rows - 1; r++) {
           for (let c = 0; c < cols - 1; c++) {
             const z00 = elevations[r][c];
@@ -213,17 +220,31 @@ export default function Terrain3DViewer({
             checkEdge(z01, z00, c, r + 1, c, r);
 
             if (pts.length >= 2) {
-              contourPositions.push(
-                toX(pts[0][0]),
-                basalY,
-                toZ(pts[0][1]),
-                toX(pts[1][0]),
-                basalY,
-                toZ(pts[1][1])
-              );
+              const xA = toX(pts[0][0]);
+              const zA = toZ(pts[0][1]);
+              const xB = toX(pts[1][0]);
+              const zB = toZ(pts[1][1]);
+              reliefPositions.push(xA, reliefY, zA, xB, reliefY, zB);
+              contourPositions.push(xA, basalY, zA, xB, basalY, zB);
             }
           }
         }
+      }
+
+      if (reliefPositions.length > 0) {
+        const reliefGeo = new THREE.BufferGeometry();
+        reliefGeo.setAttribute(
+          "position",
+          new THREE.Float32BufferAttribute(reliefPositions, 3)
+        );
+        const reliefMat = new THREE.LineBasicMaterial({
+          color: 0x0f172a,
+          transparent: true,
+          opacity: 0.6,
+        });
+        scene.add(new THREE.LineSegments(reliefGeo, reliefMat));
+        extraGeometries.push(reliefGeo);
+        extraMaterials.push(reliefMat);
       }
 
       if (contourPositions.length > 0) {
@@ -235,7 +256,7 @@ export default function Terrain3DViewer({
         const contourMat = new THREE.LineBasicMaterial({
           color: 0x38bdf8,
           transparent: true,
-          opacity: 0.38,
+          opacity: 0.25,
         });
         scene.add(new THREE.LineSegments(contourGeo, contourMat));
         extraGeometries.push(contourGeo);
@@ -360,11 +381,11 @@ export default function Terrain3DViewer({
       meaning: "Azul: zona baja/valle · Verde/Amarillo: media · Rojo: parte alta",
     },
     slope: {
-      title: "Pendiente del Terreno (%)",
+      title: `Pendiente del Terreno (${slopeSuffix})`,
       gradient: "linear-gradient(90deg, #26bf40, #f2e61a, #f2331a)",
-      minLabel: "0%",
-      midLabel: `${(maxSlopeVal / 2).toFixed(1)}%`,
-      maxLabel: `${maxSlopeVal.toFixed(1)}%`,
+      minLabel: `0${slopeSuffix}`,
+      midLabel: `${(toSlopeDisplay(maxSlopeVal) / 2).toFixed(1)}${slopeSuffix}`,
+      maxLabel: `${toSlopeDisplay(maxSlopeVal).toFixed(1)}${slopeSuffix}`,
       meaning: "Verde: plano/suave · Amarillo: moderada · Rojo: ladera escarpada",
     },
     flow_acc: {
@@ -489,6 +510,16 @@ export default function Terrain3DViewer({
         >
           Flujo 3D
         </button>
+        {layerMode === "slope" && (
+          <button
+            type="button"
+            onClick={() => setSlopeUnit((u) => (u === "pct" ? "deg" : "pct"))}
+            className="px-2 py-1 rounded border border-amber-500/50 bg-amber-500/15 text-amber-300 text-[11px]"
+            title="Alternar pendiente entre porcentaje (%) y grados (°)"
+          >
+            Unidad: {slopeSuffix}
+          </button>
+        )}
       </div>
 
       {/* Leyenda de cotas */}
@@ -498,7 +529,12 @@ export default function Terrain3DViewer({
           <span className="font-mono text-amber-400">{heightmap.max_elevation_msnm}</span> m.s.n.m.
         </div>
         <div>
-          Pendiente media: <span className="font-mono">{heightmap.mean_slope_pct}%</span> | Grilla:{" "}
+          Pendiente media:{" "}
+          <span className="font-mono">
+            {toSlopeDisplay(heightmap.mean_slope_pct).toFixed(1)}
+            {slopeSuffix}
+          </span>{" "}
+          | Grilla:{" "}
           <span className="font-mono">
             {heightmap.cols}x{heightmap.rows}
           </span>{" "}

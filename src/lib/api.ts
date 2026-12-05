@@ -413,6 +413,7 @@ export async function createRainfallEvent(payload: {
   total_depth_mm: number;
   duration_hours: number;
   antecedent_5d_rain_mm: number;
+  started_at?: string;
 }): Promise<RainfallEventItem> {
   return apiFetch<RainfallEventItem>("/rainfall/events", {
     method: "POST",
@@ -420,11 +421,27 @@ export async function createRainfallEvent(payload: {
   });
 }
 
+export async function fetchRainfallEvents(filters?: {
+  parcel_id?: string;
+  year?: number;
+  month?: number;
+  day?: number;
+}): Promise<RainfallEventItem[]> {
+  const params = new URLSearchParams();
+  if (filters?.parcel_id) params.set("parcel_id", filters.parcel_id);
+  if (filters?.year) params.set("year", String(filters.year));
+  if (filters?.month) params.set("month", String(filters.month));
+  if (filters?.day) params.set("day", String(filters.day));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiFetch<RainfallEventItem[]>(`/rainfall/events${qs}`);
+}
+
 export async function createSimulation(payload: {
   parcel_id: string;
   rainfall_event_id: string;
   name: string;
   amc_condition: "AMC_I" | "AMC_II" | "AMC_III";
+  risk_thresholds?: number[];
 }): Promise<SimulationItem> {
   return apiFetch<SimulationItem>("/simulations", {
     method: "POST",

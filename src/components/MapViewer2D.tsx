@@ -289,10 +289,24 @@ export default function MapViewer2D({
         id: "drainage-lines",
         type: "line",
         source: "drainage-source",
+        filter: ["==", "$type", "LineString"],
         paint: {
           "line-color": "#06b6d4",
           "line-width": 2.2,
           "line-opacity": 0.9,
+        },
+      });
+
+      map.addLayer({
+        id: "pour-points-layer",
+        type: "circle",
+        source: "drainage-source",
+        filter: ["==", ["get", "feature_type"], "pour_point"],
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#f59e0b",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
         },
       });
 

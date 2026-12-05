@@ -5,7 +5,9 @@ import { CloudRain, Play, AlertTriangle, Upload } from "lucide-react";
 import {
   createRainfallEvent,
   createSimulation,
+  fetchRainfallEvents,
   importRainfallFile,
+  RainfallEventItem,
   SimulationItem,
 } from "@/lib/api";
 
@@ -33,6 +35,11 @@ export default function SimulationPanel({
   const [rainMm, setRainMm] = useState(65);
   const [durationH, setDurationH] = useState(2);
   const [amc, setAmc] = useState<"AMC_I" | "AMC_II" | "AMC_III">("AMC_II");
+  const [eventDate, setEventDate] = useState("");
+  const [thresholdsStr, setThresholdsStr] = useState("20,40,60,80");
+  const [filterYear, setFilterYear] = useState("");
+  const [filterMonth, setFilterMonth] = useState("");
+  const [filteredEvents, setFilteredEvents] = useState<RainfallEventItem[] | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +49,10 @@ export default function SimulationPanel({
       setError("Genera primero el Modelo 3D (DEM) de una parcela real.");
       return;
     }
+    const parsedThresholds = thresholdsStr
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n));
     setRunning(true);
     setError(null);
     try {
@@ -51,18 +62,34 @@ export default function SimulationPanel({
         total_depth_mm: rainMm,
         duration_hours: durationH,
         antecedent_5d_rain_mm: amc === "AMC_I" ? 10 : amc === "AMC_II" ? 40 : 65,
+        started_at: eventDate ? `${eventDate}T12:00:00Z` : undefined,
       });
       const sim = await createSimulation({
         parcel_id: parcelId,
         rainfall_event_id: event.id,
         name: `Simulación ${rainMm}mm (${amc})`,
         amc_condition: amc,
+        risk_thresholds: parsedThresholds.length === 4 ? parsedThresholds : undefined,
       });
       onSimulated(sim);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error ejecutando simulación");
     } finally {
       setRunning(false);
+    }
+  }
+
+  async function handleFilterRainfall() {
+    if (parcelId.startsWith("demo-")) return;
+    try {
+      const list = await fetchRainfallEvents({
+        parcel_id: parcelId,
+        year: filterYear ? Number(filterYear) : undefined,
+        month: filterMonth ? Number(filterMonth) : undefined,
+      });
+      setFilteredEvents(list);
+    } catch {
+      setFilteredEvents([]);
     }
   }
 
@@ -75,7 +102,7 @@ export default function SimulationPanel({
     <div className="pt-3 border-t border-slate-800 space-y-3">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
         <CloudRain className="w-3.5 h-3.5 text-sky-400" />
-        Simulación Hidrológica (Fase 3)
+        Simulación Hidrológica
       </h3>
 
       <form onSubmit={handleRun} className="space-y-2 text-xs">
@@ -102,6 +129,28 @@ export default function SimulationPanel({
               value={durationH}
               onChange={(e) => setDurationH(Number(e.target.value))}
               className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-0.5">Fecha evento (opc.)</label>
+            <input
+              type="date"
+              value={eventDate}
+              onChange={(e) => setEventDate(e.target.value)}
+              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-0.5">Umbrales riesgo</label>
+            <input
+              type="text"
+              value={thresholdsStr}
+              onChange={(e) => setThresholdsStr(e.target.value)}
+              placeholder="20,40,60,80"
+              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-slate-100"
             />
           </div>
         </div>
@@ -156,6 +205,49 @@ export default function SimulationPanel({
           />
         </label>
       </form>
+
+      <div className="flex items-center gap-1.5 text-[11px]">
+        <input
+          type="number"
+          placeholder="Año"
+          value={filterYear}
+          onChange={(e) => setFilterYear(e.target.value)}
+          className="w-16 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-200"
+        />
+        <input
+          type="number"
+          min={1}
+          max={12}
+          placeholder="Mes"
+          value={filterMonth}
+          onChange={(e) => setFilterMonth(e.target.value)}
+          className="w-14 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-200"
+        />
+        <button
+          type="button"
+          onClick={handleFilterRainfall}
+          className="flex-1 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 py-1 text-sky-300"
+        >
+          Consultar lluvias
+        </button>
+      </div>
+
+      {filteredEvents && (
+        <div className="max-h-24 overflow-y-auto rounded border border-slate-800 bg-slate-950 p-1.5 space-y-1 text-[10px]">
+          {filteredEvents.length === 0 ? (
+            <div className="text-slate-500">Sin eventos para ese filtro.</div>
+          ) : (
+            filteredEvents.map((ev) => (
+              <div key={ev.id} className="flex justify-between text-slate-300">
+                <span className="truncate max-w-[140px]">{ev.event_name}</span>
+                <span className="font-mono text-sky-300">
+                  {ev.total_depth_mm}mm / {ev.duration_hours}h
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
 
       {activeSimulation && (
         <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 space-y-2 text-[11px]">

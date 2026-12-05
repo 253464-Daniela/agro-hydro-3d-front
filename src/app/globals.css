@@ -11,4 +11,109 @@
 body {
   background-color: var(--bg-canvas);
   color: #e2e8f0;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+html.theme-light {
+  color-scheme: light;
+  --bg-canvas: #f1f5f9;
+  --bg-panel: #ffffff;
+}
+
+html.theme-light body {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+html.theme-light .bg-\[\#0b1116\] {
+  background-color: #f1f5f9 !important;
+}
+
+html.theme-light .bg-\[\#111921\],
+html.theme-light .bg-\[\#111921\]\/90,
+html.theme-light .bg-\[\#111921\]\/85,
+html.theme-light .bg-slate-900,
+html.theme-light .bg-slate-900\/60,
+html.theme-light .bg-slate-900\/70 {
+  background-color: #ffffff !important;
+}
+
+html.theme-light .bg-slate-950,
+html.theme-light .bg-slate-950\/60,
+html.theme-light .bg-slate-950\/80 {
+  background-color: #f8fafc !important;
+}
+
+html.theme-light .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+}
+
+html.theme-light .hover\:bg-slate-800:hover {
+  background-color: #e2e8f0 !important;
+}
+
+html.theme-light .hover\:bg-slate-700:hover {
+  background-color: #cbd5e1 !important;
+}
+
+html.theme-light .hover\:text-white:hover,
+html.theme-light .hover\:text-slate-200:hover {
+  color: #0f172a !important;
+}
+
+html.theme-light .border-slate-800,
+html.theme-light .border-slate-700 {
+  border-color: #cbd5e1 !important;
+}
+
+html.theme-light input,
+html.theme-light select,
+html.theme-light textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.theme-light .text-slate-100,
+html.theme-light .text-slate-200 {
+  color: #0f172a !important;
+}
+
+html.theme-light .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.theme-light .text-slate-400,
+html.theme-light .text-slate-500 {
+  color: #475569 !important;
+}
+
+html.theme-light .text-sky-200,
+html.theme-light .text-sky-300,
+html.theme-light .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+html.theme-light .text-cyan-200,
+html.theme-light .text-cyan-300,
+html.theme-light .text-cyan-400 {
+  color: #0e7490 !important;
+}
+
+html.theme-light .text-emerald-200,
+html.theme-light .text-emerald-300,
+html.theme-light .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.theme-light .text-amber-200,
+html.theme-light .text-amber-300,
+html.theme-light .text-amber-400 {
+  color: #92400e !important;
+}
+
+html.theme-light .text-red-200,
+html.theme-light .text-red-300,
+html.theme-light .text-red-400 {
+  color: #b91c1c !important;
 }
