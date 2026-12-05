@@ -17,6 +17,7 @@ import AgronomyAndPointsPanel from "@/components/AgronomyAndPointsPanel";
 import AuthModal from "@/components/AuthModal";
 import CompareAndReportsPanel from "@/components/CompareAndReportsPanel";
 import CreateParcelPanel from "@/components/CreateParcelPanel";
+import HydroChartsAndSplitView from "@/components/HydroChartsAndSplitView";
 import MapViewer2D, { ParcelFeature } from "@/components/MapViewer2D";
 import SimulationPanel from "@/components/SimulationPanel";
 import Terrain3DViewer from "@/components/Terrain3DViewer";
@@ -84,7 +85,7 @@ export default function HomePage() {
   const [isDrawing, setIsDrawing] = useState(false);
   const [draftCoords, setDraftCoords] = useState<[number, number][]>([]);
 
-  const [viewMode, setViewMode] = useState<"2D" | "3D">("2D");
+  const [viewMode, setViewMode] = useState<"2D" | "3D" | "CHARTS">("2D");
   const [heightmap, setHeightmap] = useState<TerrainHeightmapData | null>(null);
   const [simulationsList, setSimulationsList] = useState<SimulationItem[]>([]);
   const [activeSimulation, setActiveSimulation] = useState<SimulationItem | null>(null);
@@ -241,6 +242,17 @@ export default function HomePage() {
               }`}
             >
               Visor 3D
+            </button>
+            <button
+              onClick={() => setViewMode("CHARTS")}
+              disabled={!activeSimulation && simulationsList.length === 0}
+              className={`px-3 py-1 rounded-md font-medium transition disabled:opacity-40 ${
+                viewMode === "CHARTS"
+                  ? "bg-emerald-500 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              Gráficas & Split
             </button>
           </div>
 
@@ -490,12 +502,17 @@ export default function HomePage() {
           </div>
         </aside>
 
-        {/* Lienzo Principal 2D / 3D */}
-        <main className="flex-1 p-4 flex flex-col">
+        {/* Lienzo Principal 2D / 3D / Gráficas */}
+        <main className="flex-1 p-4 flex flex-col overflow-hidden">
           {viewMode === "3D" && heightmap ? (
             <Terrain3DViewer
               heightmap={heightmap}
               simulationGrids={activeSimulation?.grids}
+            />
+          ) : viewMode === "CHARTS" ? (
+            <HydroChartsAndSplitView
+              simulations={simulationsList}
+              activeSimulation={activeSimulation}
             />
           ) : (
             <MapViewer2D
@@ -503,6 +520,8 @@ export default function HomePage() {
               selectedParcelId={selectedId}
               elevationPoints={elevationPoints}
               drainageNetwork={drainageNetwork}
+              heightmap={heightmap}
+              simulationGrids={activeSimulation?.grids}
               isDrawing={isDrawing}
               draftCoords={draftCoords}
               onAddVertex={(coord) => setDraftCoords((prev) => [...prev, coord])}

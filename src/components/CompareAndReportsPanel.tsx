@@ -63,6 +63,113 @@ export default function CompareAndReportsPanel({
       </h3>
 
       {activeSimulation && (
+        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-2.5">
+          <div className="text-[11px] font-semibold text-slate-200">
+            Infografía Hidrológica Rápida
+          </div>
+
+          {/* Barra de Balance Hídrico */}
+          {(() => {
+            const qMm = Number(activeSimulation.estimated_runoff_depth_mm || 0);
+            const fMm = Number(activeSimulation.estimated_infiltration_mm || 0);
+            const totalRain = Math.max(0.01, qMm + fMm);
+            const runoffPct = Math.round((qMm / totalRain) * 100);
+            const infiltPct = 100 - runoffPct;
+            return (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[10px] text-slate-300">
+                  <span>
+                    Escurrimiento:{" "}
+                    <strong className="text-sky-300">
+                      {qMm} mm ({runoffPct}%)
+                    </strong>
+                  </span>
+                  <span>
+                    Infiltración:{" "}
+                    <strong className="text-emerald-300">
+                      {fMm} mm ({infiltPct}%)
+                    </strong>
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-800">
+                  <div
+                    className="bg-sky-500 h-full"
+                    style={{ width: `${runoffPct}%` }}
+                    title={`Escurrimiento: ${qMm} mm`}
+                  />
+                  <div
+                    className="bg-emerald-500 h-full"
+                    style={{ width: `${infiltPct}%` }}
+                    title={`Infiltración: ${fMm} mm`}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Semáforo de riesgo (Inundación y Erosión) */}
+          {(["INUNDACION", "EROSION"] as const).map((rType) => {
+            const items = (activeSimulation.risk_summaries || []).filter(
+              (r) => r.risk_type === rType
+            );
+            if (items.length === 0) return null;
+            const colorMap: Record<string, string> = {
+              MUY_BAJA: "#0f7347",
+              BAJA: "#33cc66",
+              MEDIA: "#f2cc26",
+              ALTA: "#f2731a",
+              MUY_ALTA: "#e02626",
+            };
+            const labelMap: Record<string, string> = {
+              MUY_BAJA: "Muy Bajo",
+              BAJA: "Bajo",
+              MEDIA: "Medio",
+              ALTA: "Alto",
+              MUY_ALTA: "Muy Alto",
+            };
+            const order = ["MUY_BAJA", "BAJA", "MEDIA", "ALTA", "MUY_ALTA"];
+            const ordered = order
+              .map((lvl) => items.find((i) => i.level === lvl))
+              .filter(Boolean);
+            return (
+              <div key={rType} className="space-y-1">
+                <div className="text-[10px] font-medium text-slate-300">
+                  {rType === "INUNDACION" ? "Riesgo Inundación" : "Riesgo Erosión"}
+                </div>
+                <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-800">
+                  {ordered.map((it) =>
+                    it && it.affected_area_pct > 0 ? (
+                      <div
+                        key={it.level}
+                        style={{
+                          width: `${it.affected_area_pct}%`,
+                          backgroundColor: colorMap[it.level] || "#64748b",
+                        }}
+                        title={`${labelMap[it.level]}: ${it.affected_area_pct}% (${it.affected_area_ha} ha)`}
+                      />
+                    ) : null
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-slate-400">
+                  {ordered.map((it) =>
+                    it && it.affected_area_pct > 0 ? (
+                      <span key={it.level} className="inline-flex items-center gap-1">
+                        <span
+                          className="inline-block w-2 h-2 rounded-sm"
+                          style={{ backgroundColor: colorMap[it.level] || "#64748b" }}
+                        />
+                        {labelMap[it.level]} {it.affected_area_pct}%
+                      </span>
+                    ) : null
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {activeSimulation && (
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -123,17 +230,28 @@ export default function CompareAndReportsPanel({
       )}
 
       {comparison && (
-        <div className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-1 text-[10px]">
+        <div className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2 text-[10px]">
           <div className="font-semibold text-emerald-400">Matriz Diferencial (vs Base)</div>
-          {comparison.map((row) => (
-            <div key={row.simulation_id} className="flex justify-between border-t border-slate-800/80 pt-1">
-              <span className="truncate max-w-[120px] text-slate-300">{row.name}</span>
-              <span className="font-mono text-sky-300">
-                Q: {row.runoff_depth_mm}mm ({row.delta_runoff_mm >= 0 ? "+" : ""}
-                {row.delta_runoff_mm})
-              </span>
-            </div>
-          ))}
+          {(() => {
+            const maxQ = Math.max(1, ...comparison.map((r) => r.runoff_depth_mm));
+            return comparison.map((row) => (
+              <div key={row.simulation_id} className="space-y-1 border-t border-slate-800/80 pt-1.5">
+                <div className="flex justify-between">
+                  <span className="truncate max-w-[120px] text-slate-300">{row.name}</span>
+                  <span className="font-mono text-sky-300">
+                    Q: {row.runoff_depth_mm}mm ({row.delta_runoff_mm >= 0 ? "+" : ""}
+                    {row.delta_runoff_mm})
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-sky-400"
+                    style={{ width: `${Math.min(100, (row.runoff_depth_mm / maxQ) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ));
+          })()}
         </div>
       )}
     </div>

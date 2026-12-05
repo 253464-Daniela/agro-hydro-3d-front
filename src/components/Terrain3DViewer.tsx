@@ -15,10 +15,13 @@ interface Terrain3DViewerProps {
 function rampColor(t: number, mode: LayerMode): [number, number, number] {
   const clamped = Math.max(0, Math.min(1, t));
   if (mode === "runoff") {
-    // Lámina de escurrimiento: pizarra -> azul -> cian brillante
-    if (clamped < 0.35) return [0.14, 0.22, 0.32];
-    if (clamped < 0.7) return [0.06, 0.52, 0.85];
-    return [0.22, 0.9, 0.98];
+    // Lámina de escurrimiento: gradiente continuo pizarra -> azul -> cian brillante
+    if (clamped < 0.5) {
+      const k = clamped * 2;
+      return [0.14 - 0.08 * k, 0.22 + 0.3 * k, 0.32 + 0.53 * k];
+    }
+    const k = (clamped - 0.5) * 2;
+    return [0.06 + 0.16 * k, 0.52 + 0.38 * k, 0.85 + 0.13 * k];
   }
   if (mode === "flood" || mode === "erosion") {
     // Semáforo de riesgo 5 niveles: verde oscuro -> verde -> amarillo -> naranja -> rojo
@@ -71,6 +74,8 @@ export default function Terrain3DViewer({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [exaggeration, setExaggeration] = useState<number>(2.0);
   const [layerMode, setLayerMode] = useState<LayerMode>("elevation");
+  const [showContours, setShowContours] = useState<boolean>(true);
+  const [showFlow3D, setShowFlow3D] = useState<boolean>(true);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -115,11 +120,13 @@ export default function Terrain3DViewer({
     const colors = new Float32Array(posAttr.count * 3);
 
     const maxSlope = Math.max(1, ...slopes_pct.flat());
-    const maxFlowLog = Math.max(1, Math.log1p(Math.max(1, ...flow_acc.flat())));
+    const maxFlowRaw = Math.max(1, ...flow_acc.flat());
+    const maxFlowLog = Math.max(1, Math.log1p(maxFlowRaw));
     const maxSink = Math.max(0.05, ...sink_depth_m.flat());
-    const maxRunoff = simulationGrids
-      ? Math.max(0.1, ...simulationGrids.runoff_mm.flat())
-      : 1;
+    const runoffFlat = simulationGrids ? simulationGrids.runoff_mm.flat() : [0];
+    const minRunoff = Math.min(...runoffFlat);
+    const maxRunoff = Math.max(...runoffFlat);
+    const spanRunoff = maxRunoff - minRunoff;
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -137,7 +144,12 @@ export default function Terrain3DViewer({
         } else if (layerMode === "sinks") {
           t = sink_depth_m[r][c] / maxSink;
         } else if (layerMode === "runoff" && simulationGrids) {
-          t = simulationGrids.runoff_mm[r][c] / maxRunoff;
+          t =
+            spanRunoff > 1e-4
+              ? (simulationGrids.runoff_mm[r][c] - minRunoff) / spanRunoff
+              : simulationGrids.runoff_mm[r][c] > 0
+                ? 0.6
+                : 0;
         } else if (layerMode === "flood" && simulationGrids) {
           t = simulationGrids.flood_isi[r][c] / 100.0;
         } else if (layerMode === "erosion" && simulationGrids) {
@@ -168,6 +180,128 @@ export default function Terrain3DViewer({
     gridHelper.position.y = -0.5;
     scene.add(gridHelper);
 
+    const extraGeometries: THREE.BufferGeometry[] = [];
+    const extraMaterials: THREE.Material[] = [];
+
+    // Curvas de nivel proyectadas en el plano basal (RF-02.6)
+    if (showContours && rows >= 2 && cols >= 2) {
+      const contourPositions: number[] = [];
+      const levels = 6;
+      const basalY = -0.46;
+      const toX = (cPos: number) => -planeW / 2 + (cPos / Math.max(1, cols - 1)) * planeW;
+      const toZ = (rPos: number) => -planeH / 2 + (rPos / Math.max(1, rows - 1)) * planeH;
+
+      for (let lvl = 1; lvl < levels; lvl++) {
+        const iso = minZ + (lvl / levels) * (heightmap.max_elevation_msnm - minZ);
+        for (let r = 0; r < rows - 1; r++) {
+          for (let c = 0; c < cols - 1; c++) {
+            const z00 = elevations[r][c];
+            const z10 = elevations[r][c + 1];
+            const z11 = elevations[r + 1][c + 1];
+            const z01 = elevations[r + 1][c];
+            const pts: [number, number][] = [];
+
+            const checkEdge = (za: number, zb: number, xa: number, ya: number, xb: number, yb: number) => {
+              if ((za < iso && zb >= iso) || (zb < iso && za >= iso)) {
+                const f = (iso - za) / (zb - za || 1e-9);
+                pts.push([xa + f * (xb - xa), ya + f * (yb - ya)]);
+              }
+            };
+            checkEdge(z00, z10, c, r, c + 1, r);
+            checkEdge(z10, z11, c + 1, r, c + 1, r + 1);
+            checkEdge(z11, z01, c + 1, r + 1, c, r + 1);
+            checkEdge(z01, z00, c, r + 1, c, r);
+
+            if (pts.length >= 2) {
+              contourPositions.push(
+                toX(pts[0][0]),
+                basalY,
+                toZ(pts[0][1]),
+                toX(pts[1][0]),
+                basalY,
+                toZ(pts[1][1])
+              );
+            }
+          }
+        }
+      }
+
+      if (contourPositions.length > 0) {
+        const contourGeo = new THREE.BufferGeometry();
+        contourGeo.setAttribute(
+          "position",
+          new THREE.Float32BufferAttribute(contourPositions, 3)
+        );
+        const contourMat = new THREE.LineBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.38,
+        });
+        scene.add(new THREE.LineSegments(contourGeo, contourMat));
+        extraGeometries.push(contourGeo);
+        extraMaterials.push(contourMat);
+      }
+    }
+
+    // Rutas de flujo D8 superpuestas en 3D con desplazamiento +ε (RF-05.10)
+    if (showFlow3D && rows >= 2 && cols >= 2) {
+      const flowThreshold = Math.max(2, maxFlowRaw * 0.12);
+      const flowPositions: number[] = [];
+      const toX = (cPos: number) => -planeW / 2 + (cPos / Math.max(1, cols - 1)) * planeW;
+      const toZ = (rPos: number) => -planeH / 2 + (rPos / Math.max(1, rows - 1)) * planeH;
+      const toY = (rPos: number, cPos: number) =>
+        ((elevations[rPos][cPos] - minZ) / spanZ) * 6.0 * exaggeration + 0.14;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (flow_acc[r][c] < flowThreshold) continue;
+          let bestR = r;
+          let bestC = c;
+          let bestZ = elevations[r][c];
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (dr === 0 && dc === 0) continue;
+              const nr = r + dr;
+              const nc = c + dc;
+              if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                if (elevations[nr][nc] < bestZ) {
+                  bestZ = elevations[nr][nc];
+                  bestR = nr;
+                  bestC = nc;
+                }
+              }
+            }
+          }
+          if (bestR !== r || bestC !== c) {
+            flowPositions.push(
+              toX(c),
+              toY(r, c),
+              toZ(r),
+              toX(bestC),
+              toY(bestR, bestC),
+              toZ(bestR)
+            );
+          }
+        }
+      }
+
+      if (flowPositions.length > 0) {
+        const flowGeo = new THREE.BufferGeometry();
+        flowGeo.setAttribute(
+          "position",
+          new THREE.Float32BufferAttribute(flowPositions, 3)
+        );
+        const flowMat = new THREE.LineBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.88,
+        });
+        scene.add(new THREE.LineSegments(flowGeo, flowMat));
+        extraGeometries.push(flowGeo);
+        extraMaterials.push(flowMat);
+      }
+    }
+
     let animId = 0;
     const animate = () => {
       animId = requestAnimationFrame(animate);
@@ -192,9 +326,105 @@ export default function Terrain3DViewer({
       controls.dispose();
       geometry.dispose();
       material.dispose();
+      extraGeometries.forEach((g) => g.dispose());
+      extraMaterials.forEach((m) => m.dispose());
       renderer.dispose();
     };
-  }, [heightmap, simulationGrids, exaggeration, layerMode]);
+  }, [heightmap, simulationGrids, exaggeration, layerMode, showContours, showFlow3D]);
+
+  const maxSlopeVal = Math.max(1, ...heightmap.slopes_pct.flat());
+  const maxFlowVal = Math.max(1, ...heightmap.flow_acc.flat());
+  const maxSinkVal = Math.max(0.05, ...heightmap.sink_depth_m.flat());
+  const runoffFlat = simulationGrids ? simulationGrids.runoff_mm.flat() : [0];
+  const minRunoffVal = Math.min(...runoffFlat);
+  const maxRunoffVal = Math.max(...runoffFlat);
+
+  const legendInfo: Record<
+    LayerMode,
+    {
+      title: string;
+      gradient?: string;
+      stops?: Array<{ color: string; label: string }>;
+      minLabel: string;
+      midLabel: string;
+      maxLabel: string;
+      meaning: string;
+    }
+  > = {
+    elevation: {
+      title: "Elevación (m.s.n.m.)",
+      gradient: "linear-gradient(90deg, #1a4dd9, #1accda, #40cc4d, #f2d91a, #f2331a)",
+      minLabel: `${heightmap.min_elevation_msnm.toFixed(1)} m`,
+      midLabel: `${((heightmap.min_elevation_msnm + heightmap.max_elevation_msnm) / 2).toFixed(1)} m`,
+      maxLabel: `${heightmap.max_elevation_msnm.toFixed(1)} m`,
+      meaning: "Azul: zona baja/valle · Verde/Amarillo: media · Rojo: parte alta",
+    },
+    slope: {
+      title: "Pendiente del Terreno (%)",
+      gradient: "linear-gradient(90deg, #26bf40, #f2e61a, #f2331a)",
+      minLabel: "0%",
+      midLabel: `${(maxSlopeVal / 2).toFixed(1)}%`,
+      maxLabel: `${maxSlopeVal.toFixed(1)}%`,
+      meaning: "Verde: plano/suave · Amarillo: moderada · Rojo: ladera escarpada",
+    },
+    flow_acc: {
+      title: "Acumulación de Flujo (D8)",
+      gradient: "linear-gradient(90deg, #293642, #0d73b8, #38d9fa)",
+      minLabel: "1 celda",
+      midLabel: "Escurrimiento",
+      maxLabel: `${maxFlowVal} celdas`,
+      meaning: "Oscuro: divisoria · Azul: flujo difuso · Cian: cauce principal",
+    },
+    sinks: {
+      title: "Depresiones / Sumideros",
+      stops: [
+        { color: "#334757", label: "Sin depresión (0 m)" },
+        { color: "#8c40f2", label: `Estancamiento (≤ ${maxSinkVal.toFixed(2)} m)` },
+      ],
+      minLabel: "0 m",
+      midLabel: "",
+      maxLabel: `${maxSinkVal.toFixed(2)} m`,
+      meaning: "Morado indica hondonadas donde el agua tiende a acumularse",
+    },
+    runoff: {
+      title: "Escurrimiento SCS-CN (mm)",
+      gradient: "linear-gradient(90deg, #243852, #0f85d9, #38ebfa)",
+      minLabel: `${minRunoffVal.toFixed(1)} mm`,
+      midLabel: `${((minRunoffVal + maxRunoffVal) / 2).toFixed(1)} mm`,
+      maxLabel: `${maxRunoffVal.toFixed(1)} mm`,
+      meaning: "Azul oscuro: menor lámina · Cian brillante: mayor lámina escurrida",
+    },
+    flood: {
+      title: "Riesgo de Inundación (TWI / ISI)",
+      stops: [
+        { color: "#0f7347", label: "Muy Bajo" },
+        { color: "#33cc66", label: "Bajo" },
+        { color: "#f2cc26", label: "Medio" },
+        { color: "#f2731a", label: "Alto" },
+        { color: "#e02626", label: "Muy Alto" },
+      ],
+      minLabel: "0",
+      midLabel: "50",
+      maxLabel: "100",
+      meaning: "Semáforo de susceptibilidad por acumulación hídrica topográfica",
+    },
+    erosion: {
+      title: "Riesgo de Erosión (SPI / RUSLE)",
+      stops: [
+        { color: "#0f7347", label: "Muy Bajo" },
+        { color: "#33cc66", label: "Bajo" },
+        { color: "#f2cc26", label: "Medio" },
+        { color: "#f2731a", label: "Alto" },
+        { color: "#e02626", label: "Muy Alto" },
+      ],
+      minLabel: "0",
+      midLabel: "50",
+      maxLabel: "100",
+      meaning: "Semáforo de pérdida potencial de suelo por arrastre superficial",
+    },
+  };
+
+  const activeLegend = legendInfo[layerMode];
 
   return (
     <div className="relative w-full h-full min-h-[520px] rounded-xl overflow-hidden border border-slate-800 bg-[#0b1116]">
@@ -236,6 +466,29 @@ export default function Terrain3DViewer({
           />
           <span className="font-mono text-sky-400">{exaggeration.toFixed(1)}x</span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowContours((v) => !v)}
+          className={`px-2 py-1 rounded border text-[11px] transition ${
+            showContours
+              ? "border-sky-500/50 bg-sky-500/20 text-sky-300"
+              : "border-slate-700 bg-slate-900 text-slate-400"
+          }`}
+        >
+          Curvas
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowFlow3D((v) => !v)}
+          className={`px-2 py-1 rounded border text-[11px] transition ${
+            showFlow3D
+              ? "border-cyan-500/50 bg-cyan-500/20 text-cyan-300"
+              : "border-slate-700 bg-slate-900 text-slate-400"
+          }`}
+        >
+          Flujo 3D
+        </button>
       </div>
 
       {/* Leyenda de cotas */}
@@ -251,6 +504,37 @@ export default function Terrain3DViewer({
           </span>{" "}
           ({heightmap.cell_size_m} m)
         </div>
+      </div>
+
+      {/* Barra dinámica de significado de colores */}
+      <div className="absolute bottom-3 right-3 z-10 w-64 rounded-lg border border-slate-800 bg-[#111921]/90 backdrop-blur px-3 py-2 text-[11px] text-slate-200 space-y-1.5">
+        <div className="font-semibold text-slate-100">{activeLegend.title}</div>
+        {activeLegend.gradient ? (
+          <>
+            <div
+              className="h-2.5 w-full rounded border border-slate-700"
+              style={{ background: activeLegend.gradient }}
+            />
+            <div className="flex justify-between font-mono text-[10px] text-slate-300">
+              <span>{activeLegend.minLabel}</span>
+              <span>{activeLegend.midLabel}</span>
+              <span>{activeLegend.maxLabel}</span>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {activeLegend.stops?.map((s) => (
+              <span key={s.label} className="inline-flex items-center gap-1 text-[10px]">
+                <span
+                  className="inline-block w-2.5 h-2.5 rounded-sm border border-slate-700"
+                  style={{ backgroundColor: s.color }}
+                />
+                {s.label}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="text-[10px] text-slate-400 leading-snug">{activeLegend.meaning}</div>
       </div>
     </div>
   );

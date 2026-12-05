@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@types/three": "^0.187.0",
+    "echarts": "^6.1.0",
     "lucide-react": "^0.460.0",
     "maplibre-gl": "^4.7.1",
     "next": "^15.1.0",
