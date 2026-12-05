@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Droplets,
+  KeyRound,
   Layers,
   LogIn,
   LogOut,
@@ -10,9 +11,11 @@ import {
   Mountain,
   PlusCircle,
   Search,
+  Shield,
   Trash2,
   Upload,
 } from "lucide-react";
+import AdminConsoleModal from "@/components/AdminConsoleModal";
 import AgronomyAndPointsPanel from "@/components/AgronomyAndPointsPanel";
 import AuthModal from "@/components/AuthModal";
 import CompareAndReportsPanel from "@/components/CompareAndReportsPanel";
@@ -71,6 +74,8 @@ const DEMO_PARCELS: ParcelFeature[] = [
 export default function HomePage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminTab, setAdminTab] = useState<"users" | "audit" | "backups" | "password">("users");
 
   const [parcels, setParcels] = useState<ParcelFeature[]>(DEMO_PARCELS);
   const [selectedId, setSelectedId] = useState<string>(DEMO_PARCELS[0].id);
@@ -261,6 +266,26 @@ export default function HomePage() {
               <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                 {user.full_name} ({user.role})
               </span>
+              {user.role === "ADMIN" && (
+                <button
+                  onClick={() => {
+                    setAdminTab("users");
+                    setAdminOpen(true);
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300"
+                >
+                  <Shield className="w-3.5 h-3.5" /> Admin
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setAdminTab("password");
+                  setAdminOpen(true);
+                }}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300"
+              >
+                <KeyRound className="w-3.5 h-3.5" /> Clave
+              </button>
               <button
                 onClick={handleLogout}
                 className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300"
@@ -534,6 +559,13 @@ export default function HomePage() {
         isOpen={authOpen}
         onClose={() => setAuthOpen(false)}
         onSuccess={loadSessionAndParcels}
+      />
+      <AdminConsoleModal
+        isOpen={adminOpen}
+        isAdmin={user?.role === "ADMIN"}
+        initialTab={adminTab}
+        parcels={parcels}
+        onClose={() => setAdminOpen(false)}
       />
     </div>
   );

@@ -472,3 +472,94 @@ export async function downloadSimulationReport(
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export interface AdminUserItem {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  user_id: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface BackupStatusResponse {
+  status: string;
+  bucket: string;
+  error?: string;
+  recent_backups: Array<{ key: string; size_bytes: number; last_modified: string }>;
+}
+
+export async function changePassword(
+  current_password: string,
+  new_password: string
+): Promise<{ status: string }> {
+  return apiFetch("/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify({ current_password, new_password }),
+  });
+}
+
+export async function fetchUsers(): Promise<AdminUserItem[]> {
+  return apiFetch<AdminUserItem[]>("/users");
+}
+
+export async function createUserAdmin(payload: {
+  email: string;
+  full_name: string;
+  password: string;
+  role: string;
+}): Promise<AdminUserItem> {
+  return apiFetch<AdminUserItem>("/users", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateUserAdmin(
+  userId: string,
+  payload: { full_name?: string; role?: string; is_active?: boolean }
+): Promise<AdminUserItem> {
+  return apiFetch<AdminUserItem>(`/users/${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function assignUserParcels(
+  userId: string,
+  parcelIds: string[]
+): Promise<{ user_id: string; newly_assigned: number }> {
+  return apiFetch(`/users/${userId}/parcels`, {
+    method: "PATCH",
+    body: JSON.stringify({ parcel_ids: parcelIds }),
+  });
+}
+
+export async function fetchAuditLogs(action?: string): Promise<AuditLogItem[]> {
+  const qs = action ? `?action=${encodeURIComponent(action)}&limit=60` : "?limit=60";
+  return apiFetch<AuditLogItem[]>(`/audit-logs${qs}`);
+}
+
+export async function fetchBackupsStatus(): Promise<BackupStatusResponse> {
+  return apiFetch<BackupStatusResponse>("/admin/backups/status");
+}
+
+export async function triggerManualBackup(): Promise<{
+  backup_key: string;
+  storage_uri: string;
+  users_count: number;
+  parcels_count: number;
+  simulations_count: number;
+}> {
+  return apiFetch("/admin/backups/trigger", { method: "POST" });
+}
