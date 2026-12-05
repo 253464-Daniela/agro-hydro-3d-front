@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+:root {
+  --bg-canvas: #0b1116;
+  --bg-panel: #111921;
+  --accent-hydro: #0ea5e9;
+  --accent-agro: #22c55e;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: #e2e8f0;
+}
