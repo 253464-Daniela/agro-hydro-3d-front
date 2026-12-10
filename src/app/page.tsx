@@ -235,9 +235,11 @@ export default function HomePage() {
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-3 border-b border-slate-800 bg-[#111921]">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-sky-500/15 text-sky-400">
-            <Droplets className="w-5 h-5" />
-          </div>
+          <img
+            src="/agrohydro-logo.png"
+            alt="AgroHydro 3D"
+            className="w-9 h-9 rounded-lg object-cover border border-slate-700"
+          />
           <div>
             <h1 className="text-base font-semibold tracking-tight">AgroHydro 3D</h1>
             <p className="text-xs text-slate-400">
